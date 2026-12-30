@@ -1,6 +1,6 @@
 id = "compact_machines"
 name = "Compact Machines"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pocket-dimension Compact Machines (Tiny 3x3x3, Small 5x5x5, Normal 7x7x7) with a dedicated void dimension, Personal Shrinking Device, safe return persistence, /cm exit command, and tunnel blocks."
 authors = ["Simopich"]
 license = "MIT"
@@ -9,5 +9,5 @@ side = "both"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "ed1f269a26484a3a14b83a8556dc826994fa87ba86f5f279051a8ff50e957ef9680ec563a611154e96ea92c448a22bbf519eb274ab6ace2a99ae8a769fe71102"
+sha512 = "452bb3ed15424447cbcd374ab3b1b5b18c9cf1e5a0c8a335322b88e72adc337230ca33f468b841d9f900f4d0da2f265d24f2a97be8a9563177f08ab4ded633b6"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
