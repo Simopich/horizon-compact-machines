@@ -7,7 +7,17 @@
 //! with cross-dimension item/fluid/energy forwarding and chunk ticket management.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+static CM_SERVER_TICK: AtomicU64 = AtomicU64::new(0);
+static ROOM_GEN_RETRY: OnceLock<Mutex<BTreeMap<u32, (u64, u32)>>> = OnceLock::new();
+const GEN_RETRY_COOLDOWN_TICKS: u64 = 20;
+const GEN_RETRY_MAX_ATTEMPTS: u32 = 10;
+
+fn room_gen_retry_map() -> &'static Mutex<BTreeMap<u32, (u64, u32)>> {
+    ROOM_GEN_RETRY.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
 
 use mod_api::{
     Block, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
@@ -661,6 +671,7 @@ fn finalize_generated_room(
 }
 
 fn ensure_compact_rooms_for_online_players(host: &mut dyn ServerHost) {
+    let tick = CM_SERVER_TICK.fetch_add(1, Ordering::Relaxed) + 1;
     let Some(compact_level) = host.level(COMPACT_DIMENSION) else {
         return;
     };
@@ -685,17 +696,63 @@ fn ensure_compact_rooms_for_online_players(host: &mut dyn ServerHost) {
 
         let bounds = RoomBounds::from_origin(record.origin, record.size);
         let floor_pos = floor_check_pos(bounds);
-        let floor_was_wall = is_machine_wall(host, compact_level, floor_pos);
-        if record.generated && floor_was_wall {
+        let floor_block = compact_level.block(host, floor_pos);
+        let floor_is_wall = floor_block
+            .as_ref()
+            .is_some_and(|b| b.id(host) == MACHINE_WALL_ID);
+        if floor_is_wall && record.generated {
+            if let Ok(mut map) = room_gen_retry_map().lock() {
+                map.remove(&record.id);
+            }
+            continue;
+        }
+        // Chunk still loading: never spam teleport_to() / forceload() every tick!
+        if record.generated && floor_block.is_none() {
             continue;
         }
 
         let dest = bounds.spawn_pos();
-        hold_player_at_spawn(host, player, dest, None);
+        // Safety net only if the player actually dropped below the room floor.
+        if let Some(pos) = player.entity().position(host)
+            && pos[1] < (bounds.shell_min[1] as f64)
+        {
+            hold_player_at_spawn(host, player, dest, None);
+        }
+
+        if floor_is_wall && !record.generated {
+            finalize_generated_room(host, player, &mut index, &record, dest);
+            if let Ok(mut map) = room_gen_retry_map().lock() {
+                map.remove(&record.id);
+            }
+            continue;
+        }
+
+        // Throttle shell generation retries so clients never hit a Loading Terrain loop.
+        let allow_retry = match room_gen_retry_map().lock() {
+            Ok(mut map) => {
+                let entry = map.entry(record.id).or_insert((0, 0));
+                if entry.1 >= GEN_RETRY_MAX_ATTEMPTS {
+                    false
+                } else if entry.0 == 0 || tick.saturating_sub(entry.0) >= GEN_RETRY_COOLDOWN_TICKS {
+                    entry.0 = tick;
+                    entry.1 = entry.1.saturating_add(1);
+                    true
+                } else {
+                    false
+                }
+            }
+            Err(_) => false,
+        };
+        if !allow_retry {
+            continue;
+        }
 
         let generated_now = generate_room_shell(host, compact_level, &record);
-        if generated_now || (!record.generated && floor_was_wall) {
+        if generated_now {
             finalize_generated_room(host, player, &mut index, &record, dest);
+            if let Ok(mut map) = room_gen_retry_map().lock() {
+                map.remove(&record.id);
+            }
         }
     }
 }
@@ -879,7 +936,7 @@ fn enter_machine(
     pos: [i32; 3],
     spec: TierSpec,
 ) {
-    let Some(record) = ensure_machine_room(host, ext_level, pos, spec) else {
+    let Some(mut record) = ensure_machine_room(host, ext_level, pos, spec) else {
         send_msg(
             host,
             player,
@@ -910,19 +967,28 @@ fn enter_machine(
 
     let bounds = RoomBounds::from_origin(record.origin, record.size);
     let dest = bounds.spawn_pos();
+
+    // Pre-generate the room shell BEFORE teleporting so the chunk, floor, tunnel,
+    // and lantern are already in place when the client switches dimensions.
+    if !record.generated
+        && let Some(compact_level) = host.level(COMPACT_DIMENSION)
+        && generate_room_shell(host, compact_level, &record)
+    {
+        let mut index = load_index(host);
+        record.generated = true;
+        index.rooms.insert(record.id, record.clone());
+        save_index(host, &index);
+        if let Some(ext_be) = host.block_entity(ext_level, pos) {
+            let mut nbt = ext_be.data(host).unwrap_or_default();
+            nbt.insert(NBT_GENERATED.into(), Tag::Byte(1));
+            let _ = ext_be.merge_data(host, nbt);
+            let _ = ext_be.set_changed(host);
+        }
+    }
+
     if entity.teleport_to_level(host, COMPACT_DIMENSION, dest, Some([180.0, 0.0])) {
-        // The custom dimension chunk may not be loaded on the teleport tick.
-        if !record.generated {
-            let generated_now = host
-                .level(COMPACT_DIMENSION)
-                .or_else(|| entity.level(host))
-                .is_some_and(|compact_level| generate_room_shell(host, compact_level, &record));
-            if generated_now {
-                let mut index = load_index(host);
-                finalize_generated_room(host, player, &mut index, &record, dest);
-            } else {
-                hold_player_at_spawn(host, player, dest, Some([180.0, 0.0]));
-            }
+        if let Ok(mut map) = room_gen_retry_map().lock() {
+            map.remove(&record.id);
         }
         send_action_bar(
             host,
