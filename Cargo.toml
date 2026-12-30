@@ -1,0 +1,15 @@
+[package]
+name = "compact_machines"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Compact pocket-dimension machine rooms with Personal Shrinking Device, dedicated void dimension, persistent room indexing, and tunnel face binding for Horizon."
+
+[package.metadata.horizon]
+sdk = "32847fd831fbc510add5a2596e3350a8df2d0790"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+
+[dev-dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api", features = ["testing"] }

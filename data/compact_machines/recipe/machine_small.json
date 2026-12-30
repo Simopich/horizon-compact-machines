@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WWW",
+    "WTW",
+    "WWW"
+  ],
+  "key": {
+    "W": "compact_machines:machine_wall",
+    "T": "compact_machines:machine_tiny"
+  },
+  "result": {
+    "id": "compact_machines:machine_small",
+    "count": 1
+  }
+}

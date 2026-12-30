@@ -1,0 +1,8 @@
+{
+  "block.compact_machines.machine_tiny": "Tiny Compact Machine (3\u00d73\u00d73)",
+  "block.compact_machines.machine_small": "Small Compact Machine (5\u00d75\u00d75)",
+  "block.compact_machines.machine_normal": "Normal Compact Machine (7\u00d77\u00d77)",
+  "block.compact_machines.machine_wall": "Compact Machine Wall",
+  "block.compact_machines.machine_tunnel": "Compact Machine Tunnel",
+  "item.compact_machines.shrinking_device": "Personal Shrinking Device"
+}

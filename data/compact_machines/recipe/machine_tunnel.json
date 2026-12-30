@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WHW",
+    "RER",
+    "WHW"
+  ],
+  "key": {
+    "W": "compact_machines:machine_wall",
+    "H": "minecraft:hopper",
+    "R": "minecraft:redstone",
+    "E": "minecraft:ender_pearl"
+  },
+  "result": {
+    "id": "compact_machines:machine_tunnel",
+    "count": 2
+  }
+}

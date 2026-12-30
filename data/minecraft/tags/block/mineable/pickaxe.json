@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "compact_machines:machine_tiny",
+    "compact_machines:machine_small",
+    "compact_machines:machine_normal"
+  ]
+}
