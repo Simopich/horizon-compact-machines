@@ -541,6 +541,31 @@ fn get_string(nbt: &Compound, key: &str) -> Option<String> {
     }
 }
 
+fn write_machine_open_waila_nbt(nbt: &mut Compound, room_id: u32, tier: &str, size: i32) {
+    let mut ow = Compound::new();
+    ow.insert(
+        "lines".into(),
+        Tag::List(vec![
+            Tag::String(format!("Room: #{room_id}").as_str().into()),
+            Tag::String(format!("Tier: {tier} ({size}x{size}x{size})").as_str().into()),
+        ]),
+    );
+    nbt.insert("open_waila".into(), Tag::Compound(ow));
+}
+
+fn write_tunnel_open_waila_nbt(nbt: &mut Compound, face: &str, mode: &str, ext_dim: &str) {
+    let mut ow = Compound::new();
+    ow.insert(
+        "lines".into(),
+        Tag::List(vec![
+            Tag::String(format!("Face: {face}").as_str().into()),
+            Tag::String(format!("Mode: {mode}").as_str().into()),
+            Tag::String(format!("Exterior: {ext_dim}").as_str().into()),
+        ]),
+    );
+    nbt.insert("open_waila".into(), Tag::Compound(ow));
+}
+
 fn send_msg(host: &mut dyn ServerHost, player: PlayerRef, text: impl Into<String>) {
     let _ = player.tell(host, Text::literal(text.into()));
 }
@@ -801,6 +826,7 @@ fn generate_room_shell(
         nbt.insert(NBT_EXT_X.into(), Tag::Int(room.ext_pos[0]));
         nbt.insert(NBT_EXT_Y.into(), Tag::Int(room.ext_pos[1]));
         nbt.insert(NBT_EXT_Z.into(), Tag::Int(room.ext_pos[2]));
+        write_tunnel_open_waila_nbt(&mut nbt, "north", TunnelMode::All.as_str(), &room.ext_dim);
         let _ = tunnel_be.merge_data(host, nbt);
         let _ = tunnel_be.set_changed(host);
     }
@@ -878,6 +904,7 @@ fn ensure_machine_room(
     nbt.insert(NBT_ORIGIN_X.into(), Tag::Int(record.origin[0]));
     nbt.insert(NBT_ORIGIN_Y.into(), Tag::Int(record.origin[1]));
     nbt.insert(NBT_ORIGIN_Z.into(), Tag::Int(record.origin[2]));
+    write_machine_open_waila_nbt(&mut nbt, record.id, &record.tier, record.size);
     let _ = be.merge_data(host, nbt);
     let _ = be.set_changed(host);
 
@@ -1146,6 +1173,7 @@ fn cycle_tunnel_face(host: &mut dyn ServerHost, player: PlayerRef, level: LevelR
     ];
 
     nbt.insert(NBT_FACE.into(), Tag::String(next_face.into()));
+    write_tunnel_open_waila_nbt(&mut nbt, next_face, mode.as_str(), &ext_dim);
     let _ = be.merge_data(host, nbt);
     let _ = be.set_changed(host);
 
@@ -1175,6 +1203,7 @@ fn cycle_tunnel_mode(host: &mut dyn ServerHost, player: PlayerRef, level: LevelR
     ];
 
     nbt.insert(NBT_MODE.into(), Tag::String(next_mode.as_str().into()));
+    write_tunnel_open_waila_nbt(&mut nbt, &face, next_mode.as_str(), &ext_dim);
     let _ = be.merge_data(host, nbt);
     let _ = be.set_changed(host);
 
